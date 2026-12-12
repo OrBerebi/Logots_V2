@@ -1,8 +1,8 @@
 # Motion commands: traverse, rotate, servo
 
 *Written 2026-11-10 by Or (Jetson + Arduino side). For Asaph, who wires these into the LLM
-side. **None of this has run on the robot yet** — see "Known issues" in `CLAUDE.md` for the
-first-run checklist.*
+side. Passed the live test on robot #1 on 2026-11-17; results and open issues are in "Known
+issues" in `CLAUDE.md`.*
 
 The LLM controls the robot's motion with three commands. Each is **sent once**; the robot
 carries it out by itself, stops by itself, and reports back once. There is nothing to

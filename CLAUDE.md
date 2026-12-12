@@ -69,9 +69,14 @@ Logots_V2/
 ```
 
 **`README.md` is the short, newcomer-facing version of this file** (setup, running, GUI,
-voice, APIs, protocol, remote access, known issues). It was brought in line with this file
+voice, APIs, protocol, remote access). It was brought in line with this file
 on 2026-11-17. When a fact it states changes here (ports, pin config, commands, hosts,
-hardware, what's untested), update the README in the same commit.
+hardware), update the README in the same commit.
+
+**Known issues live only in this file** (Or, 2026-12-12: important), in "Known issues / next
+steps" at the end. The README has no known-issues section: don't add one back. Keep the
+"Open now" list at the top of that section current: in the same commit as any change or
+test that opens, closes or changes an issue, update it.
 
 ## Key files
 | File | Purpose |
@@ -412,7 +417,8 @@ baking into `approach_plant` reasoning if you ever have the LLM pick `left_pwm`/
   heads-up, not a breaking change. The `:8787` frame API and `:8788` action contract are
   unchanged; existing `functions.py`/`mrt_reflective.py` code keeps working exactly as before.
 - Unrelated to today, still open and still yours: **Open bug #2** (`inspect_plant` decoding
-  loop, see "Known issues" below) — not touched this session.
+  loop, see "Known issues" below) — not touched this session. (Not seen since the
+  2026-10-10 test.)
 
 ## Voice assistant ("Hey Jarvis" → local LLM → spoken action)
 
@@ -686,6 +692,61 @@ calibration" in Known issues); git credentials ("Git setup").
    testing (`speaker-test`, `aplay`, etc.) from a NoMachine terminal.
 
 ## Known issues / next steps
+The only known-issues list in the repo (see the note under "Repo structure"). "Open now" is
+the current state; "History and details" below it holds each issue's story.
+
+### Open now (checked 2026-12-12)
+- **Initiation drives without a limit, and nothing records it running on the robot.** It
+  starts by itself at launch when no plants are known. It still drives with `approach_plant`
+  (PWM × `duration_s`, open loop), not `traverse`, and the prompt calls several drives in a
+  row normal; the off-robot test drove 8 times in a row (~3.3 m). `actions.md` declares
+  `duration_s` 0.1..10 s, but `ActionReader._drive()` only floors it at 0. The proposed limits
+  (no second drive without an `inspect`, ~3 m per run) are for Or and Asaph to decide
+  together. First run on the robot: clear floor, hand on `CLOSE GUI`. Details: "Auto-initiation
+  pushed without drive limits".
+- **The LLM can't use traverse / rotate / servo yet** (Asaph's side). They passed the live
+  test, but `knowledge/actions.md` still lists only `inspect`, `approach_plant`, `speak`,
+  `finish`, and `functions.py` writes only the position into the step history, so a `rotate`
+  or `servo` would read as "no change". The lines to paste are in
+  `docs/v2_architecture/api_spec.txt`, which marks `approach_plant` GOING.
+- **Frame API motion fields not built** (Or's side). `api_spec.txt` (2026-11-17) marks
+  `fr["traverse"]`, `fr["rotate"]`, `fr["servo"]` NEW, "Or builds it next". Not in
+  `logots_ui.py` as of 2026-12-12.
+- **A servo report arrives before the servos do** (found 2026-12-12 reviewing the
+  2026-11-17 changes, not fixed). `ActionReader._servo()` waits `0.25 s + travel ×
+  SERVO_MS_PER_DEG`, still 2 ms/deg, but the servo-reset fix set the firmware's
+  `SERVO_SPEED_DELAY` to 10 ms/deg. A 90° pan swing is reported at 0.43 s and arrives at
+  0.9 s; a 180° tilt sweep is reported at 0.61 s and arrives at 1.8 s. An `inspect` right
+  after a `servo` would get a frame taken mid-move. The live test can't see it: it checks the
+  commanded angle, and the servos don't report their position. Fix: `SERVO_MS_PER_DEG = 12`,
+  its comment, and `api_spec.txt` ("about 2 ms per degree", "servo under 1 s").
+- **Servo moves occasionally drop the I2C link**: 2 of 40 moves after the servo-reset fix
+  failed one write; the GUI disconnects for up to 3 s and the servo report says "Arduino not
+  connected". Left on purpose. Fixes: retry the write once before `_disc()`, or a capacitor /
+  own 5V supply for the servos. Details: "Motion live test, 2026-11-17".
+- **No obstacle detection.** A traverse is capped at 2 m per command for that reason;
+  `approach_plant` has no distance cap (first item).
+- **Position and rotate trust the IMU yaw**, which drifts slowly. Small over minutes (4×90°
+  back within 1.2° in the 2026-11-17 floor test, tape 90° = 90°), never measured over a long
+  session. Position also assumes the wheels don't slip.
+- **Camera has a pink/IR hue**: the IMX219-160 has no IR-cut filter. Needs an M12 IR-cut
+  filter (hardware).
+- **The listener outlives a crashed GUI**: after a force-kill, `functions.py --listen` keeps
+  running the old code until stopped (see "Voice assistant", Shutdown).
+- **Not yet tried on the robot**: which mic gain the wake word and Gemma work best with (try
+  +10…+20 dB, watch for `CLIP`); colour recording on the Jetson (check the JPEGs are RGB);
+  auto-initiation (first item).
+- **Smaller**: during a motion, recordings show the nominal `ROT_PWM_FAST`/`TRAV_PWM_FAST`
+  in `left_pwm`/`right_pwm`, not the PWM the Arduino applied; `ROBOT_MAX_SPEED_MPS` (the
+  position fallback) is an uncalibrated guess; routines beyond initiation (e.g. watering)
+  aren't written; the comments in `logots_ui.py`'s tuning block still say "NOT YET RUN ON THE
+  ROBOT" and label measured values GUESS.
+
+Closed recently (still in the history below): motion commands
+untested (passed 2026-11-17); the `--listen` message-layout bug from the 2026-10-10 test
+(fixed by Asaph in `a8d210c`); open bug #2, the `inspect` loop (not seen since 2026-10-10).
+
+### History and details
 - **Motion live test, 2026-11-17 (Asaf on the robot, commit `df747df`) — passed.**
   Reports in `runs/motion_test_*_20261117_*.txt` on the Jetson (gitignored).
   - Raised 29/30, floor 86/88, tape 8/8. Tape: 100 cm drive measured 99 cm (twice), 0.5 cm
@@ -807,7 +868,9 @@ calibration" in Known issues); git credentials ("Git setup").
     `audio_on_demand.decide()` sends the prompt as a system message and the audio alone. A/B on
     the same 4 clips: Asaph's exact prompt+schema in the old layout → 4/4; as shipped → 1/4;
     dropping the schema doesn't help. **Left for Asaph to fix — by agreement, his code
-    (`functions.py`, `mrt_reflective.py`, `actions.py`) was not modified.**
+    (`functions.py`, `mrt_reflective.py`, `actions.py`) was not modified.** **Fixed by Asaph
+    in `a8d210c` (2026-10-19)**: the prompt is now a system message and the audio the user
+    turn; his A/B clip flipped from `speak` to `approach_plant`.
   - Fixed on our side the same day: `Ears` end-of-speech detection (see "Voice assistant" above).
   - **Test-recipe gotcha**: an empty `--knowledge-dir` now crashes (prompts are assembled from
     `identity.md`, `functions/initiation.md`, `actions.md`). For a fresh initiation test, copy
@@ -866,7 +929,9 @@ calibration" in Known issues); git credentials ("Git setup").
   asymmetry at running speed.
 
   **Open bug #2 (decoding — for Asaf) — the decision loop gets stuck on `inspect_plant`,
-  reproduced 6/6 times today:** across substantially different conditions — robot far from the
+  reproduced 6/6 times today.** (Status 2026-12-12: not seen since; all 5 initiation runs of
+  the 2026-10-10 test finished on their own, see that entry above. Treated as closed unless
+  it comes back.) Reproduced across substantially different conditions — robot far from the
   plant, robot moved close to the plant, `knowledge/actions.md`'s `approach_plant` wording
   varied and then reverted to original, GUI freshly relaunched, and even **sim mode** (where
   each `inspect_plant` call gets a genuinely different replayed camera frame) — `functions.py`
@@ -1072,7 +1137,9 @@ calibration" in Known issues); git credentials ("Git setup").
     65 minimum, where small per-wheel differences in exactly when static friction breaks can
     swing the heading) than a hardware defect. **Next**, now that direction is fixed in
     hardware too: retest straight-line driving at a higher PWM (200+) — if it still drifts
-    there, look at alignment/weight distribution instead of the motors.
+    there, look at alignment/weight distribution instead of the motors. (Superseded: since
+    2026-11-10 `traverse` holds the heading with the IMU steer; 2026-11-17 tape test: 0.5 cm
+    sideways over 100 cm.)
 - Staging layer CSV + sim mode + frame API done (Asaph can develop off-robot against `logots_api.get_latest_frame()`). The decision layer exists as Asaph's `functions.py` (initiation + `--listen`, see "Voice assistant"); routines beyond initiation (e.g. watering) are not written yet.
 - Color recording not yet exercised on the Jetson (grayscale→color change verified on Mac only) — record a short session next time on the robot and confirm the JPEGs are RGB.
 - The capture loop is **drift-compensated**: it waits `PERIOD_MS` minus the time the tick's work took, so the actual rate tracks `TARGET_FPS` (default **10 Hz**, set in `logots_ui.py`) as long as the per-tick work fits inside the period. The header shows a live `FPS:actual/target` readout (green within 10% of target, amber below) — run on the Jetson and, if it can't hold green, set `TARGET_FPS` just under the sustained value. The camera runs at `CAMERA_FPS` (default 15, down from the sensor's 30) since the loop only keeps the latest frame; if `nvarguscamerasrc` rejects that framerate for its sensor mode, raise it or drop frames downstream with a `videorate` element. Recordings are timestamped, so sim playback is unaffected by the exact rate.

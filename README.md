@@ -293,13 +293,4 @@ docs/                   architecture notes, test reports, robot #1's system file
 recordings/             session CSVs from ⚫ REC (not tracked)
 ```
 
-`CLAUDE.md` has the full engineering notes: calibration history, known bugs and how they were found.
-
----
-
-## Known issues
-
-- **Traverse, rotate and servo have not run on the robot yet.** The tuning values in `src/logots_ui.py` (`SPIN_*`, `ROT_*`, `TRAV_*`, `TILT_*`) are starting guesses; the first-run checklist is in `CLAUDE.md` under "Known issues".
-- **Initiation has no limit on driving yet.** In one off-robot test it chose to drive 8 times in a row. There is no obstacle detection, so watch it and keep `CLOSE GUI` within reach.
-- Position trusts the IMU's yaw, which drifts slowly over a long session.
-- The camera has a pink/IR hue: the IMX219-160 fisheye has no IR cut filter. Fix: an M12 IR cut filter (hardware).
+`CLAUDE.md` has the full engineering notes, including the list of known issues ("Known issues / next steps").
