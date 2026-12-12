@@ -174,7 +174,9 @@ left out gets switched off (this is how the mic died in June, see Known issues).
   read never disconnects; `PositionEstimator` falls back to the PWM model for that tick.
 - Motor driver: HW-130 (L293D, Adafruit Motor Shield v1 clone, AFMotor.h), M1=right, M4=left
 - Encoders: JGA25-370 Hall encoders, right on A0/A1, left on A2/A3 (full wiring: `src/pinout.txt`)
-- Pan servo: Arduino pin 10. Tilt servo: Arduino pin 9. Both MG90S.
+- Pan servo: Arduino pin 10. Tilt servo: Arduino pin 9. Both MG90S. The firmware steps them
+  1° per `SERVO_SPEED_DELAY` (10 ms since 2026-11-17); the GUI's `SERVO_MS_PER_DEG` (12),
+  how long a `servo` command waits per degree before reporting, must stay above it.
 - Serial debug at 9600 baud: prints `OK  L=X R=X PAN=X TILT=X` per command, plus
   `ENC L=X R=X` every 500 ms while the counts are changing
 - Flash from MacBook with Arduino IDE (no Linux ARM64 build exists for IDE 2.x). Compile check
@@ -712,14 +714,6 @@ the current state; "History and details" below it holds each issue's story.
 - **Frame API motion fields not built** (Or's side). `api_spec.txt` (2026-11-17) marks
   `fr["traverse"]`, `fr["rotate"]`, `fr["servo"]` NEW, "Or builds it next". Not in
   `logots_ui.py` as of 2026-12-12.
-- **A servo report arrives before the servos do** (found 2026-12-12 reviewing the
-  2026-11-17 changes, not fixed). `ActionReader._servo()` waits `0.25 s + travel ×
-  SERVO_MS_PER_DEG`, still 2 ms/deg, but the servo-reset fix set the firmware's
-  `SERVO_SPEED_DELAY` to 10 ms/deg. A 90° pan swing is reported at 0.43 s and arrives at
-  0.9 s; a 180° tilt sweep is reported at 0.61 s and arrives at 1.8 s. An `inspect` right
-  after a `servo` would get a frame taken mid-move. The live test can't see it: it checks the
-  commanded angle, and the servos don't report their position. Fix: `SERVO_MS_PER_DEG = 12`,
-  its comment, and `api_spec.txt` ("about 2 ms per degree", "servo under 1 s").
 - **Servo moves occasionally drop the I2C link**: 2 of 40 moves after the servo-reset fix
   failed one write; the GUI disconnects for up to 3 s and the servo report says "Arduino not
   connected". Left on purpose. Fixes: retry the write once before `_disc()`, or a capacitor /
@@ -742,7 +736,8 @@ the current state; "History and details" below it holds each issue's story.
   aren't written; the comments in `logots_ui.py`'s tuning block still say "NOT YET RUN ON THE
   ROBOT" and label measured values GUESS.
 
-Closed recently (still in the history below): motion commands
+Closed recently (still in the history below): a servo report arriving before the servos
+(fixed 2026-12-12, see the 2026-11-17 entry; not yet run on the robot); motion commands
 untested (passed 2026-11-17); the `--listen` message-layout bug from the 2026-10-10 test
 (fixed by Asaph in `a8d210c`); open bug #2, the `inspect` loop (not seen since 2026-10-10).
 
@@ -760,6 +755,13 @@ untested (passed 2026-11-17); the `--listen` message-layout bug from the 2026-10
     Reproduced 1 in 3 rounds of the sweep. Both MG90S run off the Arduino's own 5V regulator;
     starting them at full speed most likely dips it. **Fixed** in firmware:
     `SERVO_SPEED_DELAY` 1 → 10 ms/deg (~100°/s): 0 resets in 40 moves after the reflash.
+  - **Follow-up, fixed 2026-12-12 (on the Mac)**: the GUI's servo wait wasn't changed with
+    it. `ActionReader._servo()` reports after `0.25 s + travel × SERVO_MS_PER_DEG`, still
+    2 ms/deg, so a 90° pan swing was reported at 0.43 s and arrived at 0.9 s, and a 180° tilt
+    sweep at 0.61 s vs 1.8 s: an `inspect` right after a `servo` would get a mid-move frame.
+    The live test can't see it (it checks the commanded angle; the servos don't report their
+    position). `SERVO_MS_PER_DEG` 2 → 12 (10 + 20% margin): the report now comes 0.27–0.61 s
+    after arrival, up to 2.4 s for a full tilt sweep. `api_spec.txt` updated to match.
   - **Still open, left on purpose**: 2 of those 40 servo moves still failed one I2C write.
     The GUI disconnects on a single failed write (`_send_motors()`) and reconnects within
     3 s, so the servo report says "Arduino not connected". Cheapest fix if it matters: retry

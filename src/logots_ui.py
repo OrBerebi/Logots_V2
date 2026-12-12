@@ -212,8 +212,9 @@ TILT_LEVEL_DEG    = 90      # raw tilt servo angle with the camera level. GUESS 
 TILT_DIR          = -1      # measured 2026-11-17: a larger raw angle tilts the camera DOWN
 SERVO_PAN_MAX     = 45      # same cap as the GUI pan slider
 SERVO_TILT_MAX    = 90
-SERVO_MS_PER_DEG  = 2       # wait this long per degree of travel before reporting (the
-                            # firmware steps 1 degree per ms; this leaves margin)
+SERVO_MS_PER_DEG  = 12      # wait this long per degree of travel before reporting: the
+                            # firmware steps 1 degree per SERVO_SPEED_DELAY = 10 ms (since
+                            # 2026-11-17), +20% margin. Change both together.
 
 # ── Palette ───────────────────────────────────────────────────────────────────
 C_BG      = '#1e1e2e'
@@ -861,7 +862,7 @@ class ActionReader(threading.Thread):
         travel = max(abs(pan - g.pan_angle), abs(raw - g.tilt_angle))
         g.pan_angle, g.tilt_angle = pan, raw     # sent with the next tick; sliders follow
         g.servo_note = (f'servo ({pan:+d}, {tilt:+d})', time.monotonic())
-        # the firmware steps the servos 1 degree per ms; report once they have arrived
+        # the firmware steps both servos 1 degree per 10 ms; report once they have arrived
         self._stop_evt.wait(0.25 + travel * SERVO_MS_PER_DEG / 1000.0)
         extra = {'pan': pan, 'tilt': tilt}
         problems = []

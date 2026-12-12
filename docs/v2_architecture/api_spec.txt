@@ -131,7 +131,7 @@ The camera sits on two servos: pan (left/right) and tilt (up/down). Point it
 with the servo command, through the same ep as above:
 
     a = ep.publish({"action": "servo", "args": {"pan": 45, "tilt": 10}})
-    report = wait_for_done(ep, a["action_id"])       # under 1 s
+    report = wait_for_done(ep, a["action_id"])       # ~0.8 s from the front
 
     print(report)
     # {"action_id": 1794306250112, "pos_x": 0.31, "pos_y": 0.02,
@@ -345,10 +345,11 @@ rotate
 servo
     Both pan and tilt are required (a missing one means no report, see
     below). The report is sent once the servos have had time to arrive,
-    about 2 ms per degree of travel plus 0.25 s.
+    about 12 ms per degree of travel plus 0.25 s (the servos move 1 degree
+    per 10 ms): ~0.8 s for 45°, at most ~2.4 s for a full tilt sweep.
 
 How long: traverse about 6 s per metre, rotate a few seconds (limit 20 s),
-servo under 1 s. functions.py's DONE_WAIT_S = 120 s covers all of them.
+servo under 2.5 s. functions.py's DONE_WAIT_S = 120 s covers all of them.
 
 No report ever comes, and the wait runs out, when:
 - the GUI is in Sim mode (actions are read and dropped)
